@@ -9,7 +9,7 @@ const wasm = await instantiate(module, wasmImports);
 
 const version = '2026-07-28';
 const keys = wasm.keypadLabels();
-const sourceFiles = ['index.html', 'app.ts', 'main.js', 'style.css'];
+const sourceFiles = ['index.html', 'app.ts', 'main.js', 'style.css', 'calculate.js'];
 const objectSchema = (properties = {}, required = []) => ({
   type: 'object', properties, required, additionalProperties: false,
 });
