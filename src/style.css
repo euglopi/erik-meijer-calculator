@@ -1,0 +1,77 @@
+:root {
+  color: #2b222d;
+  background: #f5f1e8;
+  font-family: system-ui, sans-serif;
+  font-synthesis: none;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  padding: 30px 16px;
+  background: radial-gradient(ellipse at 50% 35%, #fffaf0, transparent 70%);
+}
+main { width: min(100vw - 32px, 390px); }
+header { display: flex; align-items: center; gap: 12px; margin: 0 0 14px 2px; }
+h1 { font-size: 1.3rem; letter-spacing: -.04em; margin: 0; }
+.mark {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #c9bfc5;
+  border-radius: 9px;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.calculator {
+  background: #302633;
+  padding: 16px;
+  border-radius: 25px;
+  box-shadow: 0 4px 0 #1e1721, 0 20px 44px #4b33322b;
+}
+.display {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  min-height: 125px;
+  padding: 16px;
+  margin-bottom: 14px;
+  border-radius: 13px;
+  background: #1c171f;
+  color: #fffcf4;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.equation { color: #cec1ce; font-size: .85rem; overflow-wrap: anywhere; }
+output { font-size: clamp(1.8rem, 10vw, 3.4rem); line-height: 1.12; letter-spacing: -.05em; }
+output.small { font-size: clamp(1.2rem, 5.3vw, 1.85rem); }
+output.error { font-size: 1.2rem; color: #ffd1c2; letter-spacing: 0; }
+.keypad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+button {
+  appearance: none;
+  border: 0;
+  border-radius: 12px;
+  min-height: 56px;
+  background: #fcf5e9;
+  color: #28212a;
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 650;
+  box-shadow: 0 2px 0 #0007;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.utility { background: #dcd1df; font-size: 1rem; }
+.operator { background: #55435b; color: #fff9ff; }
+.equals { background: #d8ef98; }
+@media (hover: hover) { button:hover { filter: brightness(1.12); } }
+button:active { transform: translateY(2px); box-shadow: none; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.hint { text-align: center; color: #665767; font-size: .78rem; margin: 21px 0 0; }
+.hint span { padding: 0 7px; }
+kbd { font: inherit; font-weight: 700; }
