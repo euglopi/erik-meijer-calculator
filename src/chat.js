@@ -54,6 +54,7 @@ export function setupChat(wasm) {
     try {
       const response = await fetch('/chat', {
         method: 'POST',
+        signal: AbortSignal.timeout(25_000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: history.map((content, index) => ({ role: index % 2 ? 'assistant' : 'user', content })),

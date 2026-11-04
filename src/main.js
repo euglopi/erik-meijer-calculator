@@ -45,9 +45,12 @@ let helpAttempts = 0;
 help.onclick = async () => {
   help.disabled = true;
   try {
+    const signal = AbortSignal.timeout(10_000);
     const url = helpAttempts ? HELP_MODULE_URL + '?retry=' + helpAttempts : HELP_MODULE_URL;
-    const { openHelp } = await import(/* @vite-ignore */ url);
-    await openHelp(help);
+    await Promise.race([
+      import(/* @vite-ignore */ url).then(({ openHelp }) => openHelp(help, signal)),
+      new Promise((_, reject) => signal.addEventListener('abort', reject, { once: true })),
+    ]);
     help.onclick = null;
   } catch {
     helpAttempts++;
