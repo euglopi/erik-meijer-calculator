@@ -1,53 +1,59 @@
-import { setupChat } from './chat.js';
-import { wasmImports } from './wasm-host.js';
-import { instantiate } from '../.wasm-build/browser.js';
-import moduleUrl from '../.wasm-build/browser.wasm?url';
+import { keypadText } from './keypad-text.js';
+import moduleUrl from '../.wasm-build/keypad.wasm?url&inline';
+import './style.css';
 
 const equation = document.querySelector('.equation');
 const output = document.querySelector('output');
-const buttons = document.querySelectorAll('.keypad button');
+const keypad = document.querySelector('.keypad');
+const shortcuts = { '*': '×', '/': '÷', '-': '−', Enter: '=', Escape: 'AC', Backspace: '⌫' };
+const text = keypadText();
 
-async function start() {
-  const module = await WebAssembly.compileStreaming(fetch(moduleUrl));
-  const wasm = await instantiate(module, wasmImports);
-  setupChat(wasm);
+try {
+  const bytes = Uint8Array.from(atob(moduleUrl.split(',')[1]), char => char.charCodeAt(0));
+  const { press } = new WebAssembly.Instance(new WebAssembly.Module(bytes), { host: text.host }).exports;
+  const keys = new Set(Array.from(keypad.querySelectorAll('button'), button => button.textContent));
 
-  // The smaller browser runtime collects only when the host asks. Run between
-  // calls, after their return values have been copied out of Wasm memory.
-  let inputs = 0;
-  function collectPeriodically() {
-    if (++inputs % 32 === 0) wasm.__collect();
-  }
-
-  function press(key) {
-    const [value, calculation, style] = wasm.press(key);
+  function apply(key) {
+    press(key.charCodeAt(0));
+    const [value, calculation, style] = text.display();
     if (output.textContent !== value) output.textContent = value;
-    if (equation.textContent !== calculation) equation.textContent = calculation;
+    const equationText = calculation || '\u00a0';
+    if (equation.textContent !== equationText) equation.textContent = equationText;
     if (output.className !== style) output.className = style;
   }
 
-  for (const button of buttons) {
-    button.addEventListener('click', () => {
-      press(button.textContent);
-      collectPeriodically();
-    });
-  }
-
-  window.addEventListener('keydown', (event) => {
+  keypad.addEventListener('click', event => {
+    if (event.target.matches('button')) apply(event.target.textContent);
+  });
+  window.addEventListener('keydown', event => {
     if (event.target.closest?.('.help-chat, .help-launch')) return;
     if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     if (event.key === 'Enter' && event.target.closest?.('button:focus-visible')) return;
-
-    const key = wasm.keyboardKey(event.key);
-    collectPeriodically();
-    if (!key) return;
+    const key = shortcuts[event.key] ?? event.key;
+    if (!keys.has(key)) return;
     event.preventDefault();
-    press(key);
+    apply(key);
   });
-}
-
-start().catch(() => {
+} catch {
   output.className = 'error';
   output.textContent = 'Could not start the calculator. Reload to try again.';
-  for (const button of [...buttons, document.querySelector('.help-launch')]) button.disabled = true;
-});
+  keypad.querySelectorAll('button').forEach(button => { button.disabled = true; });
+}
+
+const help = document.querySelector('.help-launch');
+let helpAttempts = 0;
+help.onclick = async () => {
+  help.disabled = true;
+  try {
+    const url = helpAttempts ? HELP_MODULE_URL + '?retry=' + helpAttempts : HELP_MODULE_URL;
+    const { openHelp } = await import(/* @vite-ignore */ url);
+    await openHelp(help);
+    help.onclick = null;
+  } catch {
+    helpAttempts++;
+    help.textContent = 'Retry help';
+  } finally {
+    help.disabled = false;
+    if (!help.onclick) help.textContent = 'Ask for help';
+  }
+};

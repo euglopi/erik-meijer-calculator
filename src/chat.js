@@ -9,7 +9,7 @@ export function setupChat(wasm) {
   const send = form.querySelector('button');
   const status = form.querySelector('.chat-status');
 
-  launcher.addEventListener('click', () => {
+  function toggle() {
     if (wasm.isChatOpen()) {
       dialog.close();
     } else {
@@ -17,7 +17,8 @@ export function setupChat(wasm) {
       wasm.setChatOpen(true);
       launcher.setAttribute('aria-expanded', 'true');
     }
-  });
+  }
+  launcher.addEventListener('click', toggle);
   dialog.querySelector('.chat-close').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     wasm.setChatOpen(false);
@@ -79,4 +80,5 @@ export function setupChat(wasm) {
       if (wasm.isChatOpen()) question.focus();
     }
   });
+  return toggle;
 }

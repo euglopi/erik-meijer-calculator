@@ -1,15 +1,16 @@
 import files from 'virtual:calculator-files';
 import { handleChat } from './chat.js';
 import { readJson } from './read-json.js';
-import { wasmImports } from '../src/wasm-host.js';
+import { keypadText } from '../src/keypad-text.js';
 import { instantiate } from '../.wasm-build/worker.js';
 import module from 'virtual:calculator-module';
 
-const wasm = await instantiate(module, wasmImports);
+const keypad = keypadText();
+const wasm = await instantiate(module, { host: keypad.host });
 
 const version = '2026-07-28';
 const keys = wasm.keypadLabels();
-const sourceFiles = ['index.html', 'app.ts', 'main.js', 'style.css', 'calculate.js'];
+const sourceFiles = ['index.html', 'app.ts', 'keypad.ts', 'keypad-text.js', 'main.js', 'style.css', 'calculate.js'];
 const objectSchema = (properties = {}, required = []) => ({
   type: 'object', properties, required, additionalProperties: false,
 });
@@ -40,22 +41,37 @@ function toolResult(text, isError = false) {
   return { content: [{ type: 'text', text }], ...(isError ? { isError } : {}) };
 }
 
+function contentEncoding(request, entry) {
+  if (!entry.encodings) return undefined;
+  const accepted = (request.headers.get('Accept-Encoding') ?? '').split(',').map(item => {
+    const [name, quality] = item.trim().toLowerCase().split(/\s*;\s*q=/);
+    return [name, quality === undefined ? 1 : Number(quality)];
+  });
+  const quality = name => accepted.find(([key]) => key === name)?.[1] ??
+    accepted.find(([key]) => key === '*')?.[1] ?? 0;
+  const br = quality('br'), gzip = quality('gzip');
+  return br >= gzip && br > 0 ? 'br' : gzip > 0 ? 'gzip' : undefined;
+}
+
 function callTool({ name, arguments: args = {} } = {}) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) {
     return toolResult('Arguments must be an object.', true);
   }
   const keys = Array.isArray(args.keys) && args.keys.length <= 128 &&
     args.keys.every((key) => typeof key === 'string' && key.length <= 2) ? args.keys : [];
-  const [kind, value, equation, pending] = wasm.executeTool(
+  const [kind, value] = wasm.executeTool(
     typeof name === 'string' ? name : '',
     typeof args.file === 'string' ? args.file : '',
     keys,
     Object.keys(args).length,
   );
   if (kind === 'file') return toolResult(files[value].body);
-  if (kind === 'calculation' || kind === 'calculation-error') {
-    return toolResult(JSON.stringify({ display: value, equation, pending: pending === 'true' }),
-      kind === 'calculation-error');
+  if (kind === 'keys') {
+    // Reset the shared instance and run the entire sequence synchronously.
+    wasm.press('AC'.charCodeAt(0));
+    for (const key of keys) wasm.press(key.charCodeAt(0));
+    const [display, equation, style] = keypad.display();
+    return toolResult(JSON.stringify({ display, equation, pending: wasm.isPending() }), style === 'error');
   }
   return toolResult(value, true);
 }
@@ -104,16 +120,21 @@ export default {
       return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
     if (pathname === '/source/calculate.js') {
-      return new Response(null, { status: 308, headers: { Location: '/source/app.ts' } });
+      return new Response(null, { status: 308, headers: { Location: '/source/keypad.ts' } });
     }
     const entry = Object.hasOwn(files, pathname) ? files[pathname] : undefined;
     if (!entry) return new Response('Not found', { status: 404 });
-    const body = entry.base64 ? Uint8Array.from(atob(entry.body), (char) => char.charCodeAt(0)) : entry.body;
+    const encoding = contentEncoding(request, entry);
+    const binary = encoding ? entry.encodings[encoding] : entry.base64 ? entry.body : null;
+    const body = binary ? Uint8Array.from(atob(binary), char => char.charCodeAt(0)) : entry.body;
     return new Response(request.method === 'HEAD' ? null : body, {
+      encodeBody: 'manual',
       headers: {
         'Content-Type': entry.type,
         'X-Content-Type-Options': 'nosniff',
         'Cache-Control': pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-store',
+        ...(entry.encodings && { Vary: 'Accept-Encoding' }),
+        ...(encoding && { 'Content-Encoding': encoding }),
       },
     });
   },

@@ -1,145 +1,24 @@
-// Keep the browser's decimal formatting at the host boundary. Arithmetic and
-// calculator state transitions are shared by the keypad and the MCP worker.
-@external("host", "formatNumber")
-declare function formatNumber(number: f64): string;
-
-function decimalDigit(code: i32): bool {
-  return code >= 48 && code <= 57;
-}
-
-@external("host", "readNumber")
-declare function readNumber(text: string): f64;
-
-class Calculator {
-  value: string = '0';
-  left: string = '';
-  operator: string = '';
-  next: bool = false;
-  equation: string = '';
-  error: string = '';
-
-  clear(): void {
-    this.value = '0';
-    this.left = '';
-    this.operator = '';
-    this.next = false;
-    this.equation = '';
-    this.error = '';
-  }
-
-  finish(): bool {
-    const left = this.left, operator = this.operator, right = this.value;
-    const a = readNumber(left), b = readNumber(right);
-    let number: f64;
-    if (operator == '+') number = a + b;
-    else if (operator == '−') number = a - b;
-    else if (operator == '×') number = a * b;
-    else number = a / b;
-    this.clear();
-    if (!isFinite(number)) {
-      this.error = operator == '÷' && b == 0 ? 'Cannot divide by zero' : 'Result out of range';
-      return false;
-    }
-    this.value = formatNumber(number);
-    this.next = true;
-    this.equation = left + ' ' + operator + ' ' + right + ' =';
-    return true;
-  }
-
-  press(key: string): void {
-    if (key == 'AC') {
-      this.clear();
-      return;
-    }
-    const digit = key.length == 1 && decimalDigit(key.charCodeAt(0));
-    if (this.error.length > 0) {
-      if (!digit && key != '.') return;
-      this.clear();
-    }
-    if (digit || key == '.') {
-      const value = this.next ? '0' : this.value;
-      if ((key == '.' && value.includes('.')) || value.length >= 15) return;
-      if (key != '.' && value == '0') this.value = key;
-      else if (key != '.' && value == '-0') this.value = '-' + key;
-      else this.value = value + key;
-      this.next = false;
-      if (this.operator.length == 0) this.equation = '';
-      return;
-    }
-    if (key == '⌫') {
-      if (this.next || this.value.includes('e')) return;
-      const value = this.value.slice(0, -1);
-      this.value = value == '-' || value.length == 0 ? '0' : value;
-      return;
-    }
-    if (key == '±' || key == '%') {
-      if (this.operator.length > 0 && this.next) return;
-      this.value = key == '±'
-        ? (this.value.startsWith('-') ? this.value.slice(1) : '-' + this.value)
-        : formatNumber(readNumber(this.value) / 100);
-      this.next = false;
-      return;
-    }
-    if (key == '=') {
-      if (this.operator.length > 0 && !this.next) this.finish();
-      return;
-    }
-    if (key == '+' || key == '−' || key == '×' || key == '÷') {
-      if (this.operator.length > 0 && !this.next && !this.finish()) return;
-      this.left = this.value;
-      this.operator = key;
-      this.next = true;
-      this.equation = this.value + ' ' + key;
-    }
-  }
-
-  display(): string {
-    if (this.error.length > 0) return this.error;
-    return this.value.startsWith('-') ? '−' + this.value.slice(1) : this.value;
-  }
-}
-
-const calculator = new Calculator();
 const keypad = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '+', '−', '×', '÷', '±', '%', '=', '⌫', 'AC'];
-
-export function keyboardKey(key: string): string {
-  if (key == '*') return '×';
-  if (key == '/') return '÷';
-  if (key == '-') return '−';
-  if (key == 'Enter') return '=';
-  if (key == 'Escape') return 'AC';
-  if (key == 'Backspace') return '⌫';
-  return keypad.includes(key) ? key : '';
-}
-
-export function press(key: string): string[] {
-  calculator.press(key);
-  const style = calculator.error.length > 0 ? 'error' : calculator.value.length > 11 ? 'small' : '';
-  return [calculator.display(), calculator.equation.length > 0 ? calculator.equation : '\u00a0', style];
-}
 
 export function keypadLabels(): string[] {
   return keypad;
 }
 
-// Tool results distinguish a text error, an allowlisted file, and a calculation.
+// Tool results distinguish a text error, an allowlisted file, and validated keys.
 export function executeTool(name: string, file: string, keys: string[], count: i32): string[] {
   if (name == 'calculator_help' && count == 0) return ['file', '/help.md'];
   // Older MCP clients may still send the source name from the previous build.
-  if (file == 'calculate.js') file = 'app.ts';
+  if (file == 'calculate.js') file = 'keypad.ts';
   if (name == 'calculator_source' && count == 1 &&
-      ['index.html', 'app.ts', 'main.js', 'style.css'].includes(file)) {
+      ['index.html', 'app.ts', 'keypad.ts', 'keypad-text.js', 'main.js', 'style.css'].includes(file)) {
     return ['file', '/source/' + file];
   }
   if (name == 'calculator_run' && count == 1) {
     if (keys.length < 1 || keys.length > 128) return ['error', 'Pass 1 to 128 valid keypad labels in keys.'];
-    const run = new Calculator();
     for (let i = 0; i < keys.length; i++) {
       if (!keypad.includes(keys[i])) return ['error', 'Pass 1 to 128 valid keypad labels in keys.'];
-      run.press(keys[i]);
     }
-    return [run.error.length > 0 ? 'calculation-error' : 'calculation', run.display(), run.equation,
-      run.operator.length > 0 ? 'true' : 'false'];
+    return ['keys'];
   }
   return ['error', 'Unknown tool or invalid arguments.'];
 }

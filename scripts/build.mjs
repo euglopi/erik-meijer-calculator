@@ -1,9 +1,14 @@
-import { copyFile, mkdir, readdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { extname } from 'node:path';
+import { brotliCompressSync, gzipSync } from 'node:zlib';
 import { build } from 'vite';
 
 await mkdir('.wasm-build', { recursive: true });
+execFileSync(process.execPath, [
+  'node_modules/assemblyscript/bin/asc.js', 'assembly/keypad.ts',
+  '--outFile', '.wasm-build/keypad.wasm', '-Osize', '--runtime', 'stub', '--noExportMemory',
+], { stdio: 'inherit' });
 for (const [target, runtime] of [['browser', 'minimal'], ['worker', 'incremental']]) {
   execFileSync(process.execPath, [
     'node_modules/assemblyscript/bin/asc.js', 'assembly/' + target + '.ts',
@@ -13,7 +18,32 @@ for (const [target, runtime] of [['browser', 'minimal'], ['worker', 'incremental
 }
 
 const clientDir = 'dist/client';
-await build({ configFile: false, build: { outDir: clientDir, emptyOutDir: true, assetsInlineLimit: 0 } });
+const help = await build({ configFile: false, build: {
+  outDir: clientDir, emptyOutDir: true, assetsInlineLimit: 0,
+  rolldownOptions: { input: 'src/help.js', preserveEntrySignatures: 'strict',
+    output: { entryFileNames: 'assets/help-[hash].js' } },
+} });
+const helpEntry = help.output.find(chunk => chunk.type === 'chunk' && chunk.isEntry);
+await build({ configFile: false, define: { HELP_MODULE_URL: JSON.stringify('/' + helpEntry.fileName) }, build: {
+  outDir: '.wasm-build/entry', emptyOutDir: true, minify: true,
+  lib: { entry: 'src/main.js', formats: ['es'], fileName: () => 'keypad.js', cssFileName: 'keypad' },
+  rolldownOptions: { output: { minify: true } },
+} });
+
+// Serve the first screen in one response so its CSS and code compress together.
+const entryPath = clientDir + '/index.html';
+const [template, script, css] = await Promise.all([
+  readFile('index.html', 'utf8'), readFile('.wasm-build/entry/keypad.js', 'utf8'),
+  readFile('.wasm-build/entry/keypad.css', 'utf8'),
+]);
+const entry = template.replace(/\n\s*/g, '').replace('<!-- keypad script -->', () =>
+  '<script type="module">' + script.replace(/<\/script/gi, '<\\/script') + '</script>')
+  .replace('<!-- keypad styles -->', () => '<style>' + css + '</style>');
+const compressed = brotliCompressSync(entry);
+// The first React-free keypad was 2,946 bytes with gzip. Keep the new startup
+// response within that transfer budget for browsers that accept Brotli.
+if (compressed.length > 2946) throw new Error('Calculator startup exceeds the 2,946-byte Brotli budget');
+await writeFile(entryPath, entry);
 
 const text = (type) => type + '; charset=utf-8';
 const files = {};
@@ -21,12 +51,17 @@ async function add(route, path, type) {
   files[route] = { body: await readFile(path, 'utf8'), type: text(type) };
 }
 await add('/', clientDir + '/index.html', 'text/html');
+files['/'].encodings = {
+  br: compressed.toString('base64'),
+  gzip: gzipSync(entry).toString('base64'),
+};
 await add('/help.md', 'public/help.md', 'text/markdown');
 await add('/source/index.html', 'index.html', 'text/plain');
-for (const file of ['main.js', 'style.css']) {
+for (const file of ['main.js', 'style.css', 'keypad-text.js']) {
   await add('/source/' + file, 'src/' + file, 'text/plain');
 }
 await add('/source/app.ts', 'assembly/app.ts', 'text/plain');
+await add('/source/keypad.ts', 'assembly/keypad.ts', 'text/plain');
 const types = { '.css': 'text/css', '.js': 'text/javascript' };
 for (const file of await readdir(clientDir + '/assets')) {
   if (extname(file) === '.wasm') {

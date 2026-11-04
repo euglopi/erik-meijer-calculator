@@ -13,7 +13,9 @@ deletes the last digit. Use * and / for multiplication and division.
 ## Source for agents
 
 - [Page and keypad](/source/index.html)
-- [WebAssembly source for arithmetic, chat state and tools](/source/app.ts)
+- [WebAssembly keypad and arithmetic](/source/keypad.ts)
+- [Calculator display text and number conversion](/source/keypad-text.js)
+- [WebAssembly chat state and tool validation](/source/app.ts)
 - [Keyboard and screen updates](/source/main.js)
 - [Styles](/source/style.css)
 

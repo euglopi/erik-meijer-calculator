@@ -1,3 +1,1 @@
-export {
-  keyboardKey, press, setChatOpen, isChatOpen, startQuestion, acceptAnswer, retryQuestion,
-} from './app';
+export { setChatOpen, isChatOpen, startQuestion, acceptAnswer, retryQuestion } from './app';
