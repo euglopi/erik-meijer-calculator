@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "npm run build && npm run preview",
     "build": "node scripts/build.mjs",
+    "prove": "npm run build && python3 proof/check.py",
     "preview": "node scripts/preview.mjs"
   },
   "devDependencies": {
