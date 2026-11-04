@@ -3,7 +3,21 @@ import { readJson } from './read-json.js';
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 
-export async function handleChat(request, env, help) {
+function runToolCall(call, callTool) {
+  let args = null;
+  try {
+    args = JSON.parse(call.arguments);
+  } catch {
+    // The shared MCP dispatcher returns a safe error for invalid arguments.
+  }
+  return {
+    type: 'function_call_output',
+    call_id: call.call_id,
+    output: JSON.stringify(callTool({ name: call.name, arguments: args })),
+  };
+}
+
+export async function handleChat(request, env, tools, callTool) {
   if (request.method !== 'POST') return new Response(null, {
     status: 405, headers: { Allow: 'POST' },
   });
@@ -40,38 +54,56 @@ export async function handleChat(request, env, help) {
   }
 
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST',
-      redirect: 'error',
-      headers: {
-        'Authorization': 'Bearer ' + env.OPENAI_API_KEY,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-4.1-mini',
-        instructions: [
-          'You are the help assistant inside this calculator. Use the guide below to answer only questions about using this calculator.',
-          'Give short, plain-text steps with the actual keypad labels. The calculator evaluates chained operations in keypad order. Do not claim you can see or change the user’s display. For unrelated questions, offer calculator help.',
-          help,
-        ].join('\n\n'),
-        input: messages.map(({ role, content }) => ({ role, content })),
-        max_output_tokens: 300,
-        store: false,
-      }),
-      signal: AbortSignal.timeout(20_000),
-    });
-    if (response.status === 429) {
-      return json({ error: 'Help chat is busy. Try again in a moment.' }, 429);
+    const input = messages.map(({ role, content }) => ({ role, content }));
+    const functions = tools.map(({ name, description, inputSchema }) => ({
+      type: 'function', name, description, parameters: inputSchema, strict: true,
+    }));
+    const signal = AbortSignal.timeout(20_000);
+    let result;
+
+    // Allow at most two tool calls, then request the final explanation.
+    for (let remaining = 2; remaining >= 0; remaining--) {
+      const response = await fetch('https://api.openai.com/v1/responses', {
+        method: 'POST',
+        redirect: 'error',
+        headers: {
+          'Authorization': 'Bearer ' + env.OPENAI_API_KEY,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'gpt-4.1-mini',
+          instructions: [
+            'You are the help assistant inside this calculator. Answer only questions about using this calculator.',
+            'Use calculator_help for the guide and shortcuts. Use calculator_run to check a concrete keypad example before giving its result. Use calculator_source when the guide does not explain the behavior.',
+            'Give short plain-text steps with the actual keypad labels. Do not claim to see or change the user’s display. If the tools do not establish an answer, say so.',
+          ].join(' '),
+          input,
+          tools: functions,
+          tool_choice: remaining > 0 ? 'auto' : 'none',
+          parallel_tool_calls: false,
+          max_output_tokens: 300,
+          store: false,
+        }),
+        signal,
+      });
+      if (response.status === 429) {
+        return json({ error: 'Help chat is busy. Try again in a moment.' }, 429);
+      }
+      if (!response.ok) throw new Error('Upstream request failed');
+      result = await response.json();
+      if (result.status !== 'completed') throw new Error('No complete answer');
+      const calls = result.output.filter((item) => item.type === 'function_call');
+      if (calls.length === 0) break;
+      if (calls.length !== 1 || remaining === 0) throw new Error('Tool call limit reached');
+      input.push(...result.output, runToolCall(calls[0], callTool));
     }
-    if (!response.ok) throw new Error('Upstream request failed');
-    const result = await response.json();
     const answer = (result.output ?? [])
       .filter((item) => item.type === 'message')
       .flatMap((item) => item.content ?? [])
       .filter((item) => item.type === 'output_text' && typeof item.text === 'string')
       .map((item) => item.text)
       .join('\n').trim();
-    if (!answer || result.status !== 'completed') throw new Error('No complete answer');
+    if (!answer) throw new Error('No complete answer');
     return json({ answer: answer.slice(0, 2500) });
   } catch {
     return json({ error: 'Could not get a reply. Try again or read the help guide.' }, 502);

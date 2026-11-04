@@ -96,7 +96,7 @@ async function handleMcp(request) {
 export default {
   async fetch(request, env = {}) {
     const { pathname } = new URL(request.url);
-    if (pathname === '/chat') return handleChat(request, env, files['/help.md'].body);
+    if (pathname === '/chat') return handleChat(request, env, tools, callTool);
     if (pathname === '/mcp') {
       if (request.method === 'POST') return handleMcp(request);
       return new Response(null, { status: 405, headers: { Allow: 'POST' } });
