@@ -7,7 +7,8 @@ const output = document.querySelector('output');
 const buttons = document.querySelectorAll('.keypad button');
 
 async function start() {
-  const wasm = await instantiateApp(WebAssembly.compileStreaming(fetch(moduleUrl)));
+  const module = await WebAssembly.compileStreaming(fetch(moduleUrl));
+  const wasm = await instantiateApp(module);
   setupChat(wasm);
 
   function press(key) {
