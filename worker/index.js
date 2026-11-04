@@ -102,6 +102,9 @@ export default {
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
     }
+    if (pathname === '/source/calculate.js') {
+      return new Response(null, { status: 308, headers: { Location: '/source/app.ts' } });
+    }
     const entry = Object.hasOwn(files, pathname) ? files[pathname] : undefined;
     if (!entry) return new Response('Not found', { status: 404 });
     const body = entry.base64 ? Uint8Array.from(atob(entry.body), (char) => char.charCodeAt(0)) : entry.body;

@@ -150,6 +150,8 @@ export function keypadLabels(): string[] {
 // Tool results distinguish a text error, an allowlisted file, and a calculation.
 export function executeTool(name: string, file: string, keys: string[], count: i32): string[] {
   if (name == 'calculator_help' && count == 0) return ['file', '/help.md'];
+  // Older MCP clients may still send the source name from the previous build.
+  if (file == 'calculate.js') file = 'app.ts';
   if (name == 'calculator_source' && count == 1 &&
       ['index.html', 'app.ts', 'main.js', 'style.css'].includes(file)) {
     return ['file', '/source/' + file];
