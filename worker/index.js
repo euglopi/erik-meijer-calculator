@@ -1,11 +1,14 @@
 import files from 'virtual:calculator-files';
 import { handleChat } from './chat.js';
 import { readJson } from './read-json.js';
-import { calculate, initial } from '../src/calculate.js';
+import { instantiateApp } from '../src/wasm-host.js';
+import module from 'virtual:calculator-module';
+
+const wasm = await instantiateApp(module);
 
 const version = '2026-07-28';
-const keys = [...'0123456789.+−×÷±%=⌫', 'AC'];
-const sourceFiles = ['index.html', 'calculate.js', 'main.js', 'style.css'];
+const keys = wasm.keypadLabels();
+const sourceFiles = ['index.html', 'app.ts', 'main.js', 'style.css'];
 const objectSchema = (properties = {}, required = []) => ({
   type: 'object', properties, required, additionalProperties: false,
 });
@@ -40,25 +43,20 @@ function callTool({ name, arguments: args = {} } = {}) {
   if (!args || typeof args !== 'object' || Array.isArray(args)) {
     return toolResult('Arguments must be an object.', true);
   }
-  if (name === 'calculator_help' && Object.keys(args).length === 0) {
-    return toolResult(files['/help.md'].body);
+  const keys = Array.isArray(args.keys) && args.keys.length <= 128 &&
+    args.keys.every((key) => typeof key === 'string' && key.length <= 2) ? args.keys : [];
+  const [kind, value, equation, pending] = wasm.executeTool(
+    typeof name === 'string' ? name : '',
+    typeof args.file === 'string' ? args.file : '',
+    keys,
+    Object.keys(args).length,
+  );
+  if (kind === 'file') return toolResult(files[value].body);
+  if (kind === 'calculation' || kind === 'calculation-error') {
+    return toolResult(JSON.stringify({ display: value, equation, pending: pending === 'true' }),
+      kind === 'calculation-error');
   }
-  if (name === 'calculator_source' && Object.keys(args).length === 1 && sourceFiles.includes(args.file)) {
-    return toolResult(files['/source/' + args.file].body);
-  }
-  if (name === 'calculator_run' && Object.keys(args).length === 1) {
-    if (!Array.isArray(args.keys) || args.keys.length < 1 || args.keys.length > 128 ||
-        !args.keys.every((key) => keys.includes(key))) {
-      return toolResult('Pass 1 to 128 valid keypad labels in keys.', true);
-    }
-    const state = args.keys.reduce(calculate, initial);
-    return toolResult(JSON.stringify({
-      display: state.error || state.value.replace(/^-/, '−'),
-      equation: state.equation,
-      pending: state.operator !== null,
-    }), Boolean(state.error));
-  }
-  return toolResult('Unknown tool or invalid arguments.', true);
+  return toolResult(value, true);
 }
 
 async function handleMcp(request) {
@@ -96,7 +94,7 @@ async function handleMcp(request) {
 export default {
   async fetch(request, env = {}) {
     const { pathname } = new URL(request.url);
-    if (pathname === '/chat') return handleChat(request, env, tools, callTool);
+    if (pathname === '/chat') return handleChat(request, env, wasm, tools, callTool);
     if (pathname === '/mcp') {
       if (request.method === 'POST') return handleMcp(request);
       return new Response(null, { status: 405, headers: { Allow: 'POST' } });
@@ -106,7 +104,8 @@ export default {
     }
     const entry = Object.hasOwn(files, pathname) ? files[pathname] : undefined;
     if (!entry) return new Response('Not found', { status: 404 });
-    return new Response(request.method === 'HEAD' ? null : entry.body, {
+    const body = entry.base64 ? Uint8Array.from(atob(entry.body), (char) => char.charCodeAt(0)) : entry.body;
+    return new Response(request.method === 'HEAD' ? null : body, {
       headers: {
         'Content-Type': entry.type,
         'X-Content-Type-Options': 'nosniff',

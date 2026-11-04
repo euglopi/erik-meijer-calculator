@@ -17,7 +17,7 @@ function runToolCall(call, callTool) {
   };
 }
 
-export async function handleChat(request, env, tools, callTool) {
+export async function handleChat(request, env, wasm, tools, callTool) {
   if (request.method !== 'POST') return new Response(null, {
     status: 405, headers: { Allow: 'POST' },
   });
@@ -41,15 +41,10 @@ export async function handleChat(request, env, tools, callTool) {
   } catch (error) {
     return json({ error: 'Could not read that message.' }, error instanceof RangeError ? 413 : 400);
   }
-  if (
-    !Array.isArray(messages) || messages.length < 1 || messages.length > 9 ||
-    messages.length % 2 === 0 ||
-    !messages.every((message, index) =>
-      message && message.role === (index % 2 === 0 ? 'user' : 'assistant') &&
-      typeof message.content === 'string' && message.content.trim().length > 0 &&
-      message.content.length <= (index % 2 === 0 ? 1000 : 2500),
-    )
-  ) {
+  if (!Array.isArray(messages) || messages.length > 9 || !wasm.validConversation(
+    messages.map((message) => typeof message?.role === 'string' ? message.role : ''),
+    messages.map((message) => typeof message?.content === 'string' ? message.content : ''),
+  )) {
     return json({ error: 'Enter a question of up to 1,000 characters.' }, 400);
   }
 
@@ -62,7 +57,7 @@ export async function handleChat(request, env, tools, callTool) {
     let result;
 
     // Allow at most two tool calls, then request the final explanation.
-    for (let remaining = 2; remaining >= 0; remaining--) {
+    for (let remaining = wasm.toolBudget(); remaining >= 0; remaining--) {
       const response = await fetch('https://api.openai.com/v1/responses', {
         method: 'POST',
         redirect: 'error',
@@ -72,11 +67,7 @@ export async function handleChat(request, env, tools, callTool) {
         },
         body: JSON.stringify({
           model: 'gpt-4.1-mini',
-          instructions: [
-            'You are the help assistant inside this calculator. Answer only questions about using this calculator.',
-            'Use calculator_help for the guide and shortcuts. Use calculator_run to check a concrete keypad example before giving its result. Use calculator_source when the guide does not explain the behavior.',
-            'Give short plain-text steps with the actual keypad labels. Do not claim to see or change the user’s display. If the tools do not establish an answer, say so.',
-          ].join(' '),
+          instructions: wasm.agentInstructions(),
           input,
           tools: functions,
           tool_choice: remaining > 0 ? 'auto' : 'none',
@@ -91,10 +82,10 @@ export async function handleChat(request, env, tools, callTool) {
       }
       if (!response.ok) throw new Error('Upstream request failed');
       result = await response.json();
-      if (result.status !== 'completed') throw new Error('No complete answer');
-      const calls = result.output.filter((item) => item.type === 'function_call');
-      if (calls.length === 0) break;
-      if (calls.length !== 1 || remaining === 0) throw new Error('Tool call limit reached');
+      const calls = (result.output ?? []).filter((item) => item.type === 'function_call');
+      const step = wasm.nextAgentStep(result.status ?? '', calls.length, remaining);
+      if (step < 0) throw new Error('No complete answer within the tool budget');
+      if (step === 0) break;
       input.push(...result.output, runToolCall(calls[0], callTool));
     }
     const answer = (result.output ?? [])

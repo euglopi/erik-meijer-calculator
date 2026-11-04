@@ -4,11 +4,12 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run build && npm run preview",
     "build": "node scripts/build.mjs",
     "preview": "node scripts/preview.mjs"
   },
   "devDependencies": {
+    "assemblyscript": "0.28.20",
     "vite": "8.1.6"
   }
 }

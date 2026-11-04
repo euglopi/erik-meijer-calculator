@@ -1,6 +1,21 @@
 import { createServer } from 'node:http';
 import { Readable } from 'node:stream';
-import worker from '../dist/server/index.js';
+import { registerHooks } from 'node:module';
+
+// On Sites this import is a precompiled WebAssembly module. Match that
+// contract in Node without adding Node-specific code to the hosted worker.
+const moduleUrl = new URL('../dist/server/app.wasm', import.meta.url).href;
+registerHooks({
+  load(url, context, nextLoad) {
+    if (url !== moduleUrl) return nextLoad(url, context);
+    return {
+      format: 'module',
+      source: 'import { readFileSync } from "node:fs"; export default new WebAssembly.Module(readFileSync(new URL(import.meta.url)));',
+      shortCircuit: true,
+    };
+  },
+});
+const { default: worker } = await import('../dist/server/index.js');
 
 const port = Number(process.env.PORT ?? 4387);
 createServer(async (incoming, outgoing) => {

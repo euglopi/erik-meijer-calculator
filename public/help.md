@@ -13,7 +13,7 @@ deletes the last digit. Use * and / for multiplication and division.
 ## Source for agents
 
 - [Page and keypad](/source/index.html)
-- [Arithmetic and input behavior](/source/calculate.js)
+- [WebAssembly source for arithmetic, chat state and tools](/source/app.ts)
 - [Keyboard and screen updates](/source/main.js)
 - [Styles](/source/style.css)
 

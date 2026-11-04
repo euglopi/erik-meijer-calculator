@@ -1,42 +1,40 @@
-import { calculate, initial } from './calculate.js';
-import './chat.js';
+import { setupChat } from './chat.js';
+import { instantiateApp } from './wasm-host.js';
+import moduleUrl from '../.wasm-build/app.wasm?url';
 
-const shortcuts = {
-  '*': '×', '/': '÷', '-': '−', Enter: '=', Escape: 'AC', Backspace: '⌫',
-};
-const buttons = document.querySelectorAll('.keypad button');
 const equation = document.querySelector('.equation');
 const output = document.querySelector('output');
-const keys = new Set();
-let state = initial;
+const buttons = document.querySelectorAll('.keypad button');
 
-function press(key) {
-  const next = calculate(state, key);
-  if (next === state) return;
-  state = next;
+async function start() {
+  const wasm = await instantiateApp(WebAssembly.compileStreaming(fetch(moduleUrl)));
+  setupChat(wasm);
 
-  const equationText = state.equation || '\u00a0';
-  const resultText = state.error || state.value.replace(/^-/, '−');
-  const resultClass = state.error ? 'error' : state.value.length > 11 ? 'small' : '';
+  function press(key) {
+    const [value, calculation, style] = wasm.press(key);
+    if (output.textContent !== value) output.textContent = value;
+    if (equation.textContent !== calculation) equation.textContent = calculation;
+    if (output.className !== style) output.className = style;
+  }
 
-  if (equation.textContent !== equationText) equation.textContent = equationText;
-  if (output.textContent !== resultText) output.textContent = resultText;
-  if (output.className !== resultClass) output.className = resultClass;
+  for (const button of buttons) {
+    button.addEventListener('click', () => press(button.textContent));
+  }
+
+  window.addEventListener('keydown', (event) => {
+    if (event.target.closest?.('.help-chat, .help-launch')) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
+    if (event.key === 'Enter' && event.target.closest?.('button:focus-visible')) return;
+
+    const key = wasm.keyboardKey(event.key);
+    if (!key) return;
+    event.preventDefault();
+    press(key);
+  });
 }
 
-for (const button of buttons) {
-  const key = button.textContent;
-  keys.add(key);
-  button.addEventListener('click', () => press(key));
-}
-
-window.addEventListener('keydown', (event) => {
-  if (event.target.closest?.('.help-chat, .help-launch')) return;
-  if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
-  if (event.key === 'Enter' && event.target.closest?.('button:focus-visible')) return;
-
-  const key = shortcuts[event.key] ?? event.key;
-  if (!keys.has(key)) return;
-  event.preventDefault();
-  press(key);
+start().catch(() => {
+  output.className = 'error';
+  output.textContent = 'Could not start the calculator. Reload to try again.';
+  for (const button of [...buttons, document.querySelector('.help-launch')]) button.disabled = true;
 });
