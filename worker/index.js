@@ -1,4 +1,6 @@
 import files from 'virtual:calculator-files';
+import { handleChat } from './chat.js';
+import { readJson } from './read-json.js';
 import { calculate, initial } from '../src/calculate.js';
 
 const version = '2026-07-28';
@@ -63,25 +65,9 @@ async function handleMcp(request) {
   const error = (id, code, message) => Response.json({ jsonrpc: '2.0', id, error: { code, message } });
   let message;
   try {
-    // Bound input even when a client omits Content-Length.
-    const reader = request.body?.getReader();
-    const decoder = new TextDecoder();
-    let size = 0;
-    let body = '';
-    if (reader) {
-      for (;;) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > 8192) {
-          await reader.cancel();
-          return error(null, -32600, 'Request is too large.');
-        }
-        body += decoder.decode(value, { stream: true });
-      }
-    }
-    message = JSON.parse(body + decoder.decode());
-  } catch {
+    message = await readJson(request, 8192);
+  } catch (failure) {
+    if (failure instanceof RangeError) return error(null, -32600, 'Request is too large.');
     return error(null, -32700, 'Invalid JSON.');
   }
   if (message?.jsonrpc !== '2.0' || typeof message.method !== 'string' ||
@@ -108,8 +94,9 @@ async function handleMcp(request) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env = {}) {
     const { pathname } = new URL(request.url);
+    if (pathname === '/chat') return handleChat(request, env, files['/help.md'].body);
     if (pathname === '/mcp') {
       if (request.method === 'POST') return handleMcp(request);
       return new Response(null, { status: 405, headers: { Allow: 'POST' } });

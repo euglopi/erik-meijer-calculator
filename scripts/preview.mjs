@@ -9,7 +9,7 @@ createServer(async (incoming, outgoing) => {
     const body = method !== 'GET' && method !== 'HEAD' ? Readable.toWeb(incoming) : undefined;
     const response = await worker.fetch(new Request('http://127.0.0.1:' + port + incoming.url, {
       method, headers: incoming.headers, body, duplex: body ? 'half' : undefined,
-    }));
+    }), { OPENAI_API_KEY: process.env.OPENAI_API_KEY, CALCULATOR_LOCAL_PREVIEW: '1' });
     outgoing.writeHead(response.status, Object.fromEntries(response.headers));
     if (response.body) Readable.fromWeb(response.body).pipe(outgoing);
     else outgoing.end();
