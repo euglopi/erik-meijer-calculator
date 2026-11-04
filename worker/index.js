@@ -1,10 +1,11 @@
 import files from 'virtual:calculator-files';
 import { handleChat } from './chat.js';
 import { readJson } from './read-json.js';
-import { instantiateApp } from '../src/wasm-host.js';
+import { wasmImports } from '../src/wasm-host.js';
+import { instantiate } from '../.wasm-build/worker.js';
 import module from 'virtual:calculator-module';
 
-const wasm = await instantiateApp(module);
+const wasm = await instantiate(module, wasmImports);
 
 const version = '2026-07-28';
 const keys = wasm.keypadLabels();

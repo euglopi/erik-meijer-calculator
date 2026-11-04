@@ -4,10 +4,13 @@ import { extname } from 'node:path';
 import { build } from 'vite';
 
 await mkdir('.wasm-build', { recursive: true });
-execFileSync(process.execPath, [
-  'node_modules/assemblyscript/bin/asc.js', 'assembly/app.ts',
-  '--outFile', '.wasm-build/app.wasm', '--bindings', 'raw', '-Osize',
-], { stdio: 'inherit' });
+for (const [target, runtime] of [['browser', 'minimal'], ['worker', 'incremental']]) {
+  execFileSync(process.execPath, [
+    'node_modules/assemblyscript/bin/asc.js', 'assembly/' + target + '.ts',
+    '--outFile', '.wasm-build/' + target + '.wasm', '--bindings', 'raw', '-Osize',
+    '--runtime', runtime,
+  ], { stdio: 'inherit' });
+}
 
 const clientDir = 'dist/client';
 await build({ configFile: false, build: { outDir: clientDir, emptyOutDir: true, assetsInlineLimit: 0 } });
@@ -62,4 +65,4 @@ await build({
 
 await mkdir('dist/.openai', { recursive: true });
 await copyFile('.openai/hosting.json', 'dist/.openai/hosting.json');
-await copyFile('.wasm-build/app.wasm', 'dist/server/app.wasm');
+await copyFile('.wasm-build/worker.wasm', 'dist/server/app.wasm');

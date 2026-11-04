@@ -43,6 +43,7 @@ export function setupChat(wasm) {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const history = wasm.startQuestion(question.value);
+    wasm.__collect();
     if (!history.length) return;
     send.disabled = true;
     question.readOnly = true;
@@ -72,6 +73,7 @@ export function setupChat(wasm) {
         pending.remove();
         question.value = wasm.retryQuestion();
       }
+      wasm.__collect();
       send.disabled = false;
       question.readOnly = false;
       if (wasm.isChatOpen()) question.focus();

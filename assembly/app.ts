@@ -7,32 +7,8 @@ function decimalDigit(code: i32): bool {
   return code >= 48 && code <= 57;
 }
 
-// Some keypad sequences can extend a displayed exponent. Reject any trailing
-// junk, as Number() did in the original calculator.
-function readNumber(text: string): f64 {
-  let i = text.startsWith('-') ? 1 : 0;
-  let digits = 0;
-  while (i < text.length && decimalDigit(text.charCodeAt(i))) {
-    i++;
-    digits++;
-  }
-  if (i < text.length && text.charAt(i) == '.') {
-    i++;
-    while (i < text.length && decimalDigit(text.charCodeAt(i))) {
-      i++;
-      digits++;
-    }
-  }
-  if (digits == 0) return NaN;
-  if (i < text.length && text.charAt(i) == 'e') {
-    i++;
-    if (i < text.length && (text.charAt(i) == '-' || text.charAt(i) == '+')) i++;
-    const start = i;
-    while (i < text.length && decimalDigit(text.charCodeAt(i))) i++;
-    if (i == start) return NaN;
-  }
-  return i == text.length ? parseFloat(text) : NaN;
-}
+@external("host", "readNumber")
+declare function readNumber(text: string): f64;
 
 class Calculator {
   value: string = '0';
@@ -124,8 +100,7 @@ class Calculator {
 }
 
 const calculator = new Calculator();
-const keypad = '0123456789.+−×÷±%=⌫'.split('');
-keypad.push('AC');
+const keypad = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '+', '−', '×', '÷', '±', '%', '=', '⌫', 'AC'];
 
 export function keyboardKey(key: string): string {
   if (key == '*') return '×';
