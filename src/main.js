@@ -31,7 +31,7 @@ for (const button of buttons) {
 }
 
 window.addEventListener('keydown', (event) => {
-  if (document.querySelector('.help-chat').open) return;
+  if (event.target.closest?.('.help-chat, .help-launch')) return;
   if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
   if (event.key === 'Enter' && event.target.closest?.('button:focus-visible')) return;
 

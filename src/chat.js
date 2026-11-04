@@ -7,9 +7,25 @@ const send = form.querySelector('button');
 const status = form.querySelector('.chat-status');
 const messages = [];
 
-launcher.addEventListener('click', () => dialog.showModal());
+launcher.addEventListener('click', () => {
+  if (dialog.open) {
+    dialog.close();
+  } else {
+    dialog.show();
+    launcher.setAttribute('aria-expanded', 'true');
+  }
+});
 dialog.querySelector('.chat-close').addEventListener('click', () => dialog.close());
-dialog.addEventListener('close', () => launcher.focus());
+dialog.addEventListener('close', () => {
+  launcher.setAttribute('aria-expanded', 'false');
+  launcher.focus();
+});
+dialog.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    dialog.close();
+  }
+});
 
 function showMessage(role, content) {
   const message = document.createElement('p');

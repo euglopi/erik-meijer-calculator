@@ -14,7 +14,15 @@ body {
   padding: 30px 16px;
   background: radial-gradient(ellipse at 50% 35%, #fffaf0, transparent 70%);
 }
+#root {
+  display: grid;
+  align-items: start;
+  gap: 20px;
+}
 main { width: min(100vw - 32px, 390px); }
+@media (min-width: 880px) {
+  #root:has(.help-chat[open]) { grid-template-columns: 390px 420px; }
+}
 header { display: flex; align-items: center; gap: 12px; margin: 0 0 14px 2px; }
 h1 { font-size: 1.3rem; letter-spacing: -.04em; margin: 0; }
 .mark {
@@ -85,8 +93,10 @@ kbd { font: inherit; font-weight: 700; }
   box-shadow: none;
 }
 .help-chat {
-  width: min(440px, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
+  position: static;
+  width: 100%;
+  max-width: 420px;
+  margin: 0;
   padding: 16px;
   border: 1px solid #c9bfc5;
   border-radius: 20px;
@@ -94,7 +104,6 @@ kbd { font: inherit; font-weight: 700; }
   color: #2b222d;
   box-shadow: 0 20px 44px #1e17214d;
 }
-.help-chat::backdrop { background: #1c171f99; }
 .chat-heading, .chat-input-row, .chat-note {
   display: flex;
   align-items: center;
