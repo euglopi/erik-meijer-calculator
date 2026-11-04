@@ -5,9 +5,46 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="A simple calculator for keyboard and touch">
   <title>Calculator</title>
+  <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <div id="root"></div>
-  <script type="module" src="/src/main.jsx"></script>
+  <div id="root">
+    <main>
+      <header>
+        <div class="mark" aria-hidden="true">±</div>
+        <h1>Calculator</h1>
+      </header>
+      <section class="calculator" aria-label="Calculator">
+        <div class="display">
+          <div class="equation">&nbsp;</div>
+          <output class="">0</output>
+        </div>
+        <div class="keypad">
+          <button type="button" aria-label="Clear all" class="utility">AC</button>
+          <button type="button" aria-label="Change sign" class="utility">±</button>
+          <button type="button" aria-label="Percent" class="utility">%</button>
+          <button type="button" aria-label="Divide" class="operator">÷</button>
+          <button type="button" class="">7</button>
+          <button type="button" class="">8</button>
+          <button type="button" class="">9</button>
+          <button type="button" aria-label="Multiply" class="operator">×</button>
+          <button type="button" class="">4</button>
+          <button type="button" class="">5</button>
+          <button type="button" class="">6</button>
+          <button type="button" aria-label="Subtract" class="operator">−</button>
+          <button type="button" class="">1</button>
+          <button type="button" class="">2</button>
+          <button type="button" class="">3</button>
+          <button type="button" aria-label="Add" class="operator">+</button>
+          <button type="button" class="">0</button>
+          <button type="button" aria-label="Decimal point" class="">.</button>
+          <button type="button" aria-label="Delete last digit" class="utility">⌫</button>
+          <button type="button" aria-label="Equals" class="equals">=</button>
+        </div>
+      </section>
+      <p class="hint"><kbd>Enter</kbd> equals <span aria-hidden="true">·</span> <kbd>Esc</kbd> clears</p>
+    </main>
+  </div>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>
